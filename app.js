@@ -18,13 +18,14 @@ function spine(title, scale = 1) {
   const height = Math.round((104 + (h % 28)) * scale);
   const width = Math.round((20 + (h % 11)) * (scale === 1 ? 1 : 0.78));
   const color = PALETTE[h % PALETTE.length];
-  const label = title && width >= 18 ? `<i>${esc(title.slice(0, 22))}</i>` : "";
+  const light = ["#7fb3b0", "#81b29a", "#a3b18a", "#90a955", "#d9a441"].includes(color);
+  const label = title && width >= 18 ? `<i style="color:${light ? "#22392e" : "rgba(255,255,255,.94)"}">${esc(title.slice(0, 18))}</i>` : "";
   return `<span class="spine" style="background:${color};height:${height}px;width:${width}px" title="${esc(title)}">${label}</span>`;
 }
 const shelfHTML = (label, titles, tag, max = 9) => `
   <div class="shelf-block">
     <div class="shelf-label"><span>${esc(label)}</span>${tag ? `<b>${esc(tag)}</b>` : ""}</div>
-    <div class="spines">${titles.slice(0, max).map((t) => spine(t)).join("") || spine("")}</div>
+    <div class="spines">${titles.slice(0, max).map((t) => spine(t)).join("")}${Array.from({length: Math.max(0, max - titles.length)}, (_, i) => spine("", 1)).join("")}</div>
     <div class="plank"></div>
   </div>`;
 
@@ -79,7 +80,7 @@ const fmt = (n) => Math.round(n).toLocaleString("en-US");
 
 
 /* ---------- in-app update banner ---------- */
-const APP_VERSION = "1.2.1";
+const APP_VERSION = "1.3.0";
 const UPDATE_MANIFEST_URL = "https://selahzain.github.io/the-shelf-updates/version.json";
 const updateState = { info: null, phase: "idle", progress: 0, error: "" };
 function cmpVersion(a, b) {
@@ -128,9 +129,10 @@ window.__updateDownloaded = () => { updateState.phase = "ready"; if (state.scree
 window.__updateError = (msg) => { updateState.phase = "error"; updateState.error = msg || "Download failed — check your connection and retry."; if (state.screen === "home") render(); };
 
 /* ---------- screens ---------- */
-function render() {
+function render(keepScroll) {
+  const _y = window.scrollY;
   ({ home: renderHome, pick: renderPick, card: renderCard, building: renderBuilding, player: renderPlayer })[state.screen]();
-  window.scrollTo(0, 0);
+  window.scrollTo(0, keepScroll ? _y : 0);
 }
 function renderHome() {
   $app.innerHTML = `<section class="screen">
@@ -139,14 +141,14 @@ function renderHome() {
     <p class="lede">Every film, book, episode and song you loved — lined up where you can see it.</p>
     ${updateBannerHTML()}
     <div class="unit">
-      ${shelfHTML("FILMS · LETTERBOXD", PLATFORMS[0].sample, "143")}
-      ${shelfHTML("BOOKS · GOODREADS", PLATFORMS[1].sample, "18")}
-      ${shelfHTML("ANIME · ANILIST", PLATFORMS[2].sample, "412 EP")}
+      ${shelfHTML("FILMS · LETTERBOXD", PLATFORMS[0].sample, "143 FILMS")}
+      ${shelfHTML("BOOKS · GOODREADS", PLATFORMS[1].sample, "18 BOOKS")}
+      ${shelfHTML("ANIME · ANILIST", PLATFORMS[2].sample, "412 EPISODES")}
     </div>
     <button class="cta" id="start">Build my shelf ${icon("ArrowRight02Icon", 20)}</button>
     <button class="ghost" id="demo" style="margin-top:12px">See a sample shelf first</button>
     <p class="fine">No account needed · Public usernames and exports only · Sample shelf above</p>
-    <button class="ghost" id="upd-check" style="margin-top:12px">Check for updates · v${APP_VERSION}</button>
+    <button class="text-link" id="upd-check">Check for updates · v${APP_VERSION}</button>
   </section>`;
   document.getElementById("start").onclick = () => { state.screen = "pick"; render(); };
   bindUpdateBanner();
@@ -168,13 +170,13 @@ function renderPick() {
         </button>`).join("")}
       <div class="compartment empty"><span class="plus">${icon("PlusSignIcon", 26)}</span><strong>No limits</strong><small>Every shelf counts</small></div>
     </div>
-    <button class="cta bottom" id="next" ${state.selected.size ? "" : "disabled"}>Continue · ${state.selected.size} ${state.selected.size === 1 ? "shelf" : "shelves"} ${icon("ArrowRight02Icon", 20)}</button>
+    <div class="sticky-bar"><button class="cta" id="next" ${state.selected.size ? "" : "disabled"}>Continue · ${state.selected.size} ${state.selected.size === 1 ? "shelf" : "shelves"} ${icon("ArrowRight02Icon", 20)}</button></div>
   </section>`;
   document.getElementById("back").onclick = () => { state.screen = "home"; render(); };
   $app.querySelectorAll(".compartment[data-id]").forEach((el) => el.onclick = () => {
     const id = el.dataset.id;
     state.selected.has(id) ? state.selected.delete(id) : state.selected.add(id);
-    render();
+    render(true);
   });
   document.getElementById("next").onclick = () => { state.screen = "card"; render(); };
 }
@@ -203,7 +205,7 @@ function renderCard() {
     </div>
     <div class="year-row"><span>${icon("Calendar03Icon", 20)} Shelf year</span>
       <select id="year">${years.map((y) => `<option ${y === state.year ? "selected" : ""}>${y}</option>`).join("")}</select></div>
-    <button class="cta bottom" id="build">${icon("SparklesIcon", 20)} Build my shelf</button>
+    <div class="sticky-bar"><button class="cta" id="build">${icon("SparklesIcon", 20)} Build my shelf</button></div>
     <p class="fine">Exports are read in your browser and never uploaded.<br>Username is instant. Upload the full export for your complete history, any year.</p>
   </section>`;
   document.getElementById("back").onclick = () => { state.screen = "pick"; render(); };
@@ -218,7 +220,7 @@ function renderBuilding() {
     <p class="sub">Pulling your year from each app.</p>
     <div class="building">
       ${state.building.map((b) => `<div class="build-row">
-        ${b.status === "run" ? `<span class="spin">${icon("RefreshIcon", 21)}</span>` : b.status === "ok" ? `<span class="ok">${icon("CheckmarkCircle02Icon", 22)}</span>` : `<span style="color:#c8553d">${icon("PlusSignIcon", 20)}</span>`}
+        ${b.status === "run" ? `<span class="spin">${icon("RefreshIcon", 21)}</span>` : b.status === "ok" ? `<span class="ok">${icon("CheckmarkCircle02Icon", 22)}</span>` : `<span style="color:#c8553d;display:grid;place-items:center;transform:rotate(45deg)">${icon("PlusSignIcon", 20)}</span>`}
         ${esc(b.name)}<small>${esc(b.note || "")}</small></div>`).join("")}
     </div>
   </section>`;
@@ -526,7 +528,7 @@ async function build() {
       state.results[p.id] = await FETCHERS[p.id]();
       row.status = "ok"; row.note = fmt(state.results[p.id].count) + " " + state.results[p.id].unit;
     } catch (e) {
-      row.status = "fail"; row.note = "skipped";
+      row.status = "fail"; row.note = "skipped — see first card";
       state.errors.push(e.message);
     }
     renderBuilding();
@@ -584,6 +586,7 @@ function slides() {
       ${s.shelves.map((x) => shelfHTML(x.name.toUpperCase(), x.titles, fmt(x.count) + " " + x.unit.toUpperCase(), 8)).join("")}
     </div>
     <p class="poster-foot">${fmt(s.hours)} hours of stories, all in a row.</p>
+    ${state.errors.length ? `<div class="notice dark-notice">${state.errors.map(esc).join("<br>")}</div>` : ""}
   </div>`);
   list.push(`<div class="slide paper" data-slide>
     <div class="segments"></div>
@@ -613,7 +616,7 @@ function slides() {
       <header class="poster-head"><span>THE SHELF</span><span>${state.year}</span></header>
       <p class="kicker" style="color:#c8553d">YOUR RHYTHM</p>
       <h2 class="poster-title">${monthNames[s.peak]} was<br>your month.</h2>
-      <div class="months">${s.months.map((n, i) => `<div class="${i === s.peak ? "peak" : ""}" style="height:${Math.max(4, n / max * 100)}%"></div>`).join("")}</div>
+      <div class="months">${s.months.map((n, i) => `<div class="${i === s.peak ? "peak" : ""}" style="height:${Math.max(4, n / max * 100)}%" title="${monthNames[i]}: ${n}"><span>${n || ""}</span></div>`).join("")}</div>
       <div class="month-labels">${monthNames.map((m) => `<span>${m[0]}</span>`).join("")}</div>
       <p class="big-label" style="margin-top:24px">Dated entries across your shelves, month by month.</p>
     </div>`);
@@ -634,7 +637,6 @@ function slides() {
     <div class="cover-plank"></div>
     <div class="final-stats">${statCells}</div>
     <p class="tops">${s.shelves.map((x) => x.top && x.top[0] ? esc(x.top[0].name) : "").filter(Boolean).join(" · ")}</p>
-    ${state.errors.length ? `<div class="notice">${state.errors.map(esc).join("<br>")}</div>` : ""}
   </div>`);
   return list;
 }
@@ -644,7 +646,11 @@ function renderPlayer() {
   const last = state.slide === list.length - 1;
   $app.innerHTML = `<section class="player">
     ${list[state.slide]}
-    <p class="tap-hint">${last ? "That is your shelf." : "Tap to continue · " + (state.slide + 1) + " of " + list.length}</p>
+    <div class="player-nav">
+      <button class="icon-btn" id="nav-prev" aria-label="Previous card">${icon("ArrowLeft01Icon", 20)}</button>
+      <span>${state.slide + 1} of ${list.length}${last ? " · That is your shelf" : ""}</span>
+      <button class="icon-btn" id="nav-next" aria-label="Next card">${icon("ArrowRight02Icon", 20)}</button>
+    </div>
     ${last ? `<div class="player-actions">
       <button class="cta" id="share">${icon("Share08Icon", 20)} Share</button>
       <button class="ghost" id="download">${icon("Download01Icon", 20)} Download</button>
@@ -654,6 +660,8 @@ function renderPlayer() {
   $app.querySelectorAll(".segments").forEach((seg) => {
     seg.innerHTML = list.map((_, i) => `<i class="${i <= state.slide ? "on" : ""}"></i>`).join("");
   });
+  document.getElementById("nav-prev").onclick = () => { if (state.slide > 0) state.slide--; else state.screen = "pick"; render(); };
+  document.getElementById("nav-next").onclick = () => { if (state.slide < list.length - 1) state.slide++; render(); };
   const slideEl = $app.querySelector("[data-slide]");
   slideEl.onclick = (e) => {
     const x = e.clientX / window.innerWidth;
