@@ -79,7 +79,7 @@ const fmt = (n) => Math.round(n).toLocaleString("en-US");
 
 
 /* ---------- in-app update banner ---------- */
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.2.1";
 const UPDATE_MANIFEST_URL = "https://selahzain.github.io/the-shelf-updates/version.json";
 const updateState = { info: null, phase: "idle", progress: 0, error: "" };
 function cmpVersion(a, b) {
@@ -168,7 +168,7 @@ function renderPick() {
         </button>`).join("")}
       <div class="compartment empty"><span class="plus">${icon("PlusSignIcon", 26)}</span><strong>No limits</strong><small>Every shelf counts</small></div>
     </div>
-    <button class="cta bottom" id="next" ${state.selected.size ? "" : "disabled"}>Continue · ${state.selected.size} shelf${state.selected.size === 1 ? "" : "s"} ${icon("ArrowRight02Icon", 20)}</button>
+    <button class="cta bottom" id="next" ${state.selected.size ? "" : "disabled"}>Continue · ${state.selected.size} ${state.selected.size === 1 ? "shelf" : "shelves"} ${icon("ArrowRight02Icon", 20)}</button>
   </section>`;
   document.getElementById("back").onclick = () => { state.screen = "home"; render(); };
   $app.querySelectorAll(".compartment[data-id]").forEach((el) => el.onclick = () => {
@@ -273,7 +273,9 @@ async function getLetterboxd() {
   if (!user) throw new Error("Letterboxd: add your username.");
   let all;
   if (window.AndroidHTTP || STATIC_HOST) {
-    const r = await nativeFetch("https://letterboxd.com/" + encodeURIComponent(user) + "/rss/");
+    let r;
+    try { r = await nativeFetch("https://letterboxd.com/" + encodeURIComponent(user) + "/rss/"); }
+    catch { throw new Error("Letterboxd: could not reach Letterboxd from here — upload your diary.csv export for the full shelf."); }
     if (!r.ok) throw new Error("Letterboxd: could not load that username (" + r.status + ").");
     const doc = new DOMParser().parseFromString(r.text, "text/xml");
     const gt = (el, name) => { const n = el.getElementsByTagName(name)[0]; return n ? n.textContent.trim() : ""; };
@@ -476,7 +478,7 @@ async function getGitHub() {
   const stars = repos.reduce((s, x) => s + (x.stargazers_count || 0), 0);
   return { titles: (active.length ? active : repos).map((x) => x.name), count: active.length, unit: "repos active",
     hours: 0, hoursNote: "", ratings: [], dates: active.map((x) => x.pushed_at.slice(0, 10)),
-    top: topLangs.slice(0, 3).map(([l, n]) => ({ name: l, detail: n + " repos" })),
+    top: topLangs.slice(0, 3).map(([l, n]) => ({ name: l, detail: n + (n === 1 ? " repo" : " repos") })),
     extra: repos.length + " public repos · " + stars + " stars" };
 }
 
@@ -626,7 +628,7 @@ function slides() {
     <div class="cover-row">
       <div class="side-spines">${sideA.map((t) => spine(t, 1.15)).join("")}</div>
       <div class="cover"><small>TASTE PERSONALITY</small><strong>${esc(s.personality)}</strong>
-      <span>${s.topGenres.length ? s.topGenres.map(esc).join(" · ") : "Films · Books · Music"}<br>${esc(s.name)} · ${state.year}</span></div>
+      <span>${s.topGenres.length ? s.topGenres.map(esc).join(" · ") : s.shelves.map((x) => x.sub.split(",")[0]).join(" · ")}<br>${esc(s.name)} · ${state.year}</span></div>
       <div class="side-spines">${sideB.map((t) => spine(t, 1.15)).join("")}</div>
     </div>
     <div class="cover-plank"></div>
@@ -656,6 +658,7 @@ function renderPlayer() {
   slideEl.onclick = (e) => {
     const x = e.clientX / window.innerWidth;
     if (x < 0.3 && state.slide > 0) state.slide--;
+    else if (x < 0.3 && state.slide === 0) { state.screen = "pick"; }
     else if (state.slide < list.length - 1) state.slide++;
     render();
   };
@@ -703,7 +706,7 @@ function drawCard() {
   });
   x.fillText(line.trim(), 345, ly);
   x.fillStyle = "#cfdcc8"; x.font = "700 32px Arial";
-  x.fillText((s.topGenres.join(" · ") || "Films · Books · Music"), 345, 770);
+  x.fillText((s.topGenres.join(" · ") || s.shelves.map((sh) => sh.sub.split(",")[0]).join(" · ")), 345, 770);
   x.fillText(s.name + " · " + state.year, 345, 820);
   // plank
   x.fillStyle = "#8a5a3b"; x.fillRect(60, 866, 960, 26);
